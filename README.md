@@ -21,7 +21,14 @@ platform and no worrying about which one a server uses.
 
 ## Status
 
-Research done, design proposed; no code yet. See [docs/research](docs/research) and the decisions in
-[docs/adr](docs/adr). Next step: a vertical slice (a homes plugin running unchanged on Paper, Folia,
-Fabric, NeoForge and Velocity) that has to pass the gates in
-[04-risks.md](docs/research/04-risks.md#gates-for-the-vertical-slice) before the API is frozen.
+Early and unstable (API 0.1). A first vertical slice runs one plugin jar (a homes plugin) unchanged
+on Paper, Folia and Fabric 26.3; NeoForge and Velocity come next. See
+[docs/research/05-vertical-slice.md](docs/research/05-vertical-slice.md) for what is verified and
+what is not, [docs/research](docs/research) for the research behind the design, and
+[docs/adr](docs/adr) for decisions.
+
+```sh
+export JAVA_HOME=<JDK 25>
+./gradlew build
+scripts/smoke-paper.sh && scripts/smoke-fabric.sh
+```

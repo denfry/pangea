@@ -96,7 +96,7 @@ hell and duplicate mixins on top. So the runtime must meet these requirements:
 ## 2. Modules
 
 ```
-pangea-api              public API, pure Java; depends on adventure-api and brigadier only
+pangea-api              public API, pure Java; depends on adventure-api only (see 05)
   ├─ core               plugins, scheduler, commands, permissions, text, players, messaging,
   │                     services, capabilities, config/data directory
   ├─ server             worlds, blocks, entities, menus, items, persistent data, scoreboards,
@@ -141,7 +141,7 @@ full adapters like Paper's.
 - **Lifecycle:** `load` (register services and capabilities it provides), `enable`, `disable`. No
   hot reload in v1. Paper's own `/reload` is unsupported territory anyway.
 - **One classloader per plugin.** Its parent is a filtering loader that exposes the JDK,
-  `dev.pangea.api.*`, `net.kyori.adventure.*` and `com.mojang.brigadier.*`. Hard dependencies can
+  `io.github.denfry.pangea.api.*` and `net.kyori.*` (Brigadier stays internal, see 05). Hard dependencies can
   see each other's exported packages.
 
 ## 4. Capabilities *(ADR)*
