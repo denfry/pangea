@@ -196,9 +196,9 @@ final class Bot implements AutoCloseable {
                 handle(packet.readVarInt(), packet);
             }
         } catch (EOFException e) {
-            disconnected(disconnectReason != null ? disconnectReason : "connection closed");
+            disconnected(disconnectReason != null ? disconnectReason : "connection closed during " + phase);
         } catch (IOException | RuntimeException | DataFormatException e) {
-            disconnected(disconnectReason != null ? disconnectReason : e.toString());
+            disconnected(disconnectReason != null ? disconnectReason : e + " during " + phase);
         }
     }
 

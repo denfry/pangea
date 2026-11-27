@@ -112,6 +112,9 @@ public final class Conformance {
         server = ServerProcess.start(directory, command, log);
         serverStartMark = 0;
         server.awaitLine(0, line -> line.contains("Done ("), Duration.ofMinutes(5), "\"Done (\" startup line");
+        // Ready means Pangea has enabled its plugins. Some platforms (Fabric) do that after "Done".
+        server.awaitLine(0, line -> line.contains("Pangea API") && line.contains("plugin(s)"), Duration.ofMinutes(1),
+                "Pangea's plugin summary");
     }
 
     void stopServer() throws InterruptedException {
