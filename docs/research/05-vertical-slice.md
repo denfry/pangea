@@ -1,4 +1,4 @@
-# Vertical slice: Paper/Folia, Fabric and NeoForge
+# Vertical slice: Paper/Folia, Fabric, NeoForge and Velocity
 
 Date: 2026-11-27. Branch `slice/paper-fabric`. It checks the architecture
 ([03](03-architecture.md)) against real servers before more of the API is written. Platform order
@@ -8,26 +8,29 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 
 | Module | Contents |
 |---|---|
-| `pangea-api` | Plugin entry point and context, execution-context scheduler, command tree builder, permissions with defaults, persistent data keys and types, join/quit events, `Location`, `ServerPlayer` (Adventure `Audience`) |
+| `pangea-api` | Plugin entry point and context, execution-context scheduler, command tree builder, permissions with defaults, persistent data keys and types, join/quit events, `Location`, `Player` (an Adventure `Audience`), with `ServerPlayer` and the proxy's `ProxyPlayer` (current server, `connect`), `ProxyJoinEvent`, and the `SERVER`/`PROXY` environments |
 | `pangea-runtime` | Plugin discovery in `pangea/plugins`, descriptor parsing, API version check, isolating class loader, event bus, per-plugin scheduler with cancellation, command registry and compiler to Brigadier, data codec, `/pangea plugins` and `/pangea commands` |
 | `pangea-platform-paper` | One adapter for Paper and Folia: regionised schedulers, PDC storage, commands through `LifecycleEvents.COMMANDS`, Bukkit permission defaults |
 | `pangea-platform-modded` | The shared mod tier, compiled against plain vanilla 26.3 classes (ModDevGradle in vanilla mode): runtime lifecycle, server-thread tick scheduler, player handles, command source bridge, command registration. A loader supplies a `LoaderHooks` with permissions, data storage and log format |
 | `pangea-platform-fabric` | Fabric API events wired to the shared tier (about 100 lines), data attachment storage, Fabric permission API, adventure-platform-fabric bundled jar-in-jar |
+| `pangea-platform-velocity` | Velocity 4.3 plugin: loads `proxy` entrypoints, Brigadier commands through Velocity's command manager, Velocity permission providers, Velocity's scheduler as the async context (a proxy has no game contexts) |
 | `pangea-platform-neoforge` | NeoForge events wired to the shared tier (about 180 lines), data attachment storage, NeoForge `PermissionAPI`, adventure-platform-neoforge bundled jar-in-jar |
-| `example-homes` | `/sethome`, `/home`, `/delhome`, `/homes`: a 12 KB jar with one class and `pangea-plugin.json`, with no platform metadata |
+| `example-homes` | One 10 KB jar, two classes and `pangea-plugin.json`, no platform metadata. The server entrypoint has `/sethome`, `/home`, `/delhome`, `/homes`; the proxy entrypoint has `/network-homes` (remember the backend you are on, go back there from anywhere) |
 | `pangea-conformance` | Test harness, not shipped: a headless vanilla 26.3 client (protocol 777, offline mode, plain JDK) and the homes scenario. It owns the server process, so it can restart it |
 
 ## Verified
 
 | Check | How | Result |
 |---|---|---|
-| Runtime behaviour | `./gradlew build`: 26 unit tests (loader, class isolation, API versions, codec, events, command compiler) | pass |
+| Runtime behaviour | `./gradlew build`: 29 unit tests (loader, class isolation, API versions, entrypoints per environment, codec, events, command compiler) | pass |
 | The same homes jar loads and enables on Paper 26.3 (build 263), Folia 26.3 (build 28), Fabric 26.3 (Loader 0.20.1, Fabric API 0.166.2), NeoForge 26.3.0.118 | `scripts/smoke-paper.sh`, `PROJECT=folia scripts/smoke-paper.sh 28`, `scripts/smoke-fabric.sh`, `scripts/smoke-neoforge.sh` | pass on all four |
 | Gate 2 of [04-risks](04-risks.md#gates-for-the-vertical-slice): Paper's `LifecycleEvents.COMMANDS` sees commands registered during Pangea plugin enable | console `/pangea commands` on Paper and Folia lists all homes commands | pass |
 | Command failures stay inside Pangea | console `/homes` → "Only players have homes." (`CommandException` path) on all four | pass |
 | A plugin importing a non-API class is refused at load with a readable reason | unit test `referencingClassesOutsideTheApiIsRefusedAtLoad` | pass |
 | A plugin jar bundling Adventure is refused | unit test `bundledAdventureIsRejected`. The check also caught test plugins placed in the runtime's own package, which is the intended behaviour | pass |
 | Player flows, seen from a vanilla client: commands and their replies, suggestions, a permission refused and then granted through operator status, data across a rejoin and a server restart, the join event reading stored data, teleports within and across dimensions, errors reported to the player, no exception from Pangea in the log | `scripts/conformance.sh paper\|folia\|fabric\|neoforge`: 15 checks | 15/15 on Paper, Folia, Fabric and NeoForge |
+| Gate 1 of [04-risks](04-risks.md#gates-for-the-vertical-slice): one jar on Paper, Folia, Fabric and NeoForge, with its proxy part on Velocity | the same `homes.jar` in every `pangea/plugins` directory | pass |
+| A network, seen from a vanilla client behind Velocity 4.3.1 with two Paper backends (modern forwarding): the proxy join event, backend commands through the proxy, `/network-homes` refusing, saving and connecting, its data across a proxy restart, the proxy console, no exception from Pangea | `scripts/conformance.sh velocity`: 11 checks | 11/11 |
 | A vanilla client can join a NeoForge server running Pangea (gate 3 of [04-risks](04-risks.md#gates-for-the-vertical-slice) for NeoForge) | the conformance bot is a vanilla 26.3 client | pass |
 
 ## Not verified yet
@@ -37,8 +40,14 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 - Strict mode, menus, capabilities: not implemented yet.
 - Permission checks through NeoForge's `PermissionAPI` with a real handler (LuckPerms). Only the
   default handler ran.
-- Velocity, Quilt Loader: not started.
-- Gates 1 and 3–6 of [04-risks](04-risks.md#gates-for-the-vertical-slice).
+- Permission checks through Velocity's providers with LuckPerms. Without a provider, nodes fall
+  back to their defaults, which is what ran.
+- Messaging between the proxy and backends (03 §10). `/network-homes` moves players between
+  servers but does not carry a position; a home on another server needs messaging.
+- Modded backends behind Velocity (they need a forwarding mod such as FabricProxy-Lite).
+- Quilt Loader: not started.
+- Gates 3–6 of [04-risks](04-risks.md#gates-for-the-vertical-slice). Gate 3 asks for CI; the
+  suite runs locally on all five platforms but no CI is set up.
 
 ## Deviations from the architecture
 
@@ -49,13 +58,28 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 2. **Command name clashes on Fabric.** Brigadier merges two literals with the same name, so the
    Fabric adapter does not add a Pangea command whose name vanilla or another mod already uses. It
    logs a warning instead. Paper resolves clashes itself (`plugin:command` namespacing).
-3. **Storage layout.**
+3. **`ProxyJoinEvent` fires on the first backend connection**, not at proxy login. Before a
+   backend accepts the player, messages to them are lost, so a join event at login would be a trap
+   for the most common handler (a greeting).
+4. **`CommandSource.player()` returns the common `Player`**, with `serverPlayer()` and
+   `proxyPlayer()` for the environment-specific types. One command API serves both environments.
+5. **Storage layout.**
    - Each data key is stored as one JSON string. On Paper it goes into the PDC under the key's own
      namespace.
    - On Fabric all keys share one persistent, copy-on-death attachment `pangea:data`.
    - The JSON format is part of the compatibility contract (`DataCodec`).
 
 ## Findings worth keeping
+
+- **Velocity rate-limits commands per client** (50 ms by default) and forwards the excess to the
+  backend instead of running it, even its own `/server`. The conformance bot hit that and now
+  types at most every 200 ms. A plugin that sees "unknown command" for a proxy command under
+  load should look here first.
+- Velocity merges proxy commands into the tree each backend sends; there is no call to resend it.
+  A proxy command registered while players are online reaches their tab completion with the next
+  server switch.
+- Velocity ships the same Adventure (5.2.0) and Gson as Paper, and its Brigadier fork has every
+  method Pangea's command compiler uses, so the runtime runs on it unchanged.
 
 - **NeoForge gathers permission nodes once.** `PermissionGatherEvent.Nodes` fires during server
   start, after worlds load and before `ServerStartedEvent`, and `PermissionAPI` throws for nodes
@@ -115,6 +139,8 @@ scripts/conformance.sh folia
 scripts/conformance.sh fabric
 scripts/smoke-neoforge.sh                 # NeoForge 26.3.0.118, installed with its installer
 scripts/conformance.sh neoforge
+scripts/smoke-velocity.sh                 # Velocity 4.3.1 alone
+scripts/conformance.sh velocity           # Velocity + two Paper backends in run/network
 ```
 
 The smoke scripts download the servers into `run/` (git-ignored) and accept the Minecraft EULA for

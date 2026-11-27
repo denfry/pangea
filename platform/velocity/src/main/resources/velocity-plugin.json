@@ -1,0 +1,10 @@
+{
+  "id": "pangea",
+  "name": "Pangea",
+  "version": "${version}",
+  "description": "Runs Pangea plugins (pangea/plugins) on Velocity proxies.",
+  "url": "https://github.com/denfry/pangea",
+  "authors": ["denfry"],
+  "dependencies": [],
+  "main": "io.github.denfry.pangea.platform.velocity.PangeaVelocityPlugin"
+}

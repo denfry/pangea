@@ -46,6 +46,7 @@ public final class Conformance {
 
     public static void main(String[] args) throws Exception {
         Path dir = null;
+        Path network = null;
         int port = 25565;
         String platform = "unknown";
         int split = Arrays.asList(args).indexOf("--");
@@ -58,28 +59,42 @@ public final class Conformance {
             }
             switch (args[i]) {
                 case "--dir" -> dir = Path.of(args[i + 1]).toAbsolutePath();
+                case "--network" -> network = Path.of(args[i + 1]).toAbsolutePath();
                 case "--port" -> port = Integer.parseInt(args[i + 1]);
                 case "--platform" -> platform = args[i + 1];
                 default -> usage();
             }
         }
-        if (dir == null) {
+        if ((dir == null) == (network == null)) {
             usage();
         }
-        Conformance harness = new Conformance(dir, List.of(args).subList(split + 1, args.length), port);
-        Files.deleteIfExists(harness.log);
+        List<String> command = List.of(args).subList(split + 1, args.length);
         boolean passed;
-        try {
-            new HomesScenario(harness).run();
-        } finally {
-            harness.stopServer();
-            passed = harness.report(platform);
+        if (network != null) {
+            Conformance harness = new Conformance(network, command, port);
+            NetworkScenario scenario = new NetworkScenario(harness, network, command.getFirst());
+            try {
+                scenario.run();
+            } finally {
+                scenario.stopAll();
+                passed = harness.report(platform);
+            }
+        } else {
+            Conformance harness = new Conformance(dir, command, port);
+            Files.deleteIfExists(harness.log);
+            try {
+                new HomesScenario(harness).run();
+            } finally {
+                harness.stopServer();
+                passed = harness.report(platform);
+            }
         }
         System.exit(passed ? 0 : 1);
     }
 
     private static void usage() {
         System.err.println("usage: --dir <server dir> [--port <port>] [--platform <name>] -- <server command...>");
+        System.err.println("   or: --network <network dir> [--port <proxy port>] [--platform <name>] -- <java>");
         System.exit(2);
     }
 
@@ -111,9 +126,14 @@ public final class Conformance {
     void startServer() throws IOException, InterruptedException, CheckFailed {
         server = ServerProcess.start(directory, command, log);
         serverStartMark = 0;
-        server.awaitLine(0, line -> line.contains("Done ("), Duration.ofMinutes(5), "\"Done (\" startup line");
-        // Ready means Pangea has enabled its plugins. Some platforms (Fabric) do that after "Done".
-        server.awaitLine(0, line -> line.contains("Pangea API") && line.contains("plugin(s)"), Duration.ofMinutes(1),
+        awaitReady(server);
+    }
+
+    /** Waits until a freshly started server or proxy is done starting and Pangea has enabled its plugins. */
+    static void awaitReady(ServerProcess process) throws InterruptedException, CheckFailed {
+        process.awaitLine(0, line -> line.contains("Done ("), Duration.ofMinutes(5), "\"Done (\" startup line");
+        // Some platforms (Fabric) enable Pangea plugins after printing "Done".
+        process.awaitLine(0, line -> line.contains("Pangea API") && line.contains("plugin(s)"), Duration.ofMinutes(1),
                 "Pangea's plugin summary");
     }
 
@@ -147,8 +167,11 @@ public final class Conformance {
 
     private boolean report(String platform) {
         long passed = results.stream().filter(Result::passed).count();
+        // In network mode every member keeps its own log in its directory.
+        String logs = Files.exists(log) ? log.toString()
+                : directory + java.io.File.separator + "<member>" + java.io.File.separator + log.getFileName();
         System.out.printf("%nConformance on %s: %d/%d checks passed (server log: %s)%n",
-                platform, passed, results.size(), log);
+                platform, passed, results.size(), logs);
         return !results.isEmpty() && passed == results.size();
     }
 }

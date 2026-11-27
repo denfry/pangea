@@ -190,18 +190,24 @@ final class HomesScenario {
         commandExpect("homes", "Homes: base");
     }
 
+    private void noExceptions() throws CheckFailed {
+        List<String> bad = pangeaExceptions(harness.allServerLines());
+        if (!bad.isEmpty()) {
+            throw new CheckFailed(String.join(" | ", bad));
+        }
+    }
+
     /**
-     * Flags exceptions that Pangea or a Pangea plugin logged or that went through Pangea code.
+     * Exceptions that Pangea or a Pangea plugin logged, or that went through Pangea code; at most five.
      * Unrelated platform noise (a version check timing out, for instance) is not our concern.
      */
-    private void noExceptions() throws CheckFailed {
-        List<String> lines = harness.allServerLines();
+    static List<String> pangeaExceptions(List<String> lines) {
         List<String> bad = new ArrayList<>();
         for (int i = 0; i < lines.size() && bad.size() < 5; i++) {
             if (!lines.get(i).contains("Exception")) {
                 continue;
             }
-            boolean ours = lines.get(i).contains("Pangea") || i > 0 && lines.get(i - 1).contains("Pangea");
+            boolean ours = isPangeaLogLine(lines.get(i)) || i > 0 && isPangeaLogLine(lines.get(i - 1));
             for (int j = i + 1; j < lines.size() && isStackLine(lines.get(j)) && !ours; j++) {
                 ours = lines.get(j).contains("io.github.denfry.pangea");
             }
@@ -209,9 +215,12 @@ final class HomesScenario {
                 bad.add(lines.get(i));
             }
         }
-        if (!bad.isEmpty()) {
-            throw new CheckFailed(String.join(" | ", bad));
-        }
+        return bad;
+    }
+
+    /** Pangea's loggers: "[Pangea]" on Paper and Fabric, "Pangea/" on NeoForge, "[pangea" on Velocity. */
+    private static boolean isPangeaLogLine(String line) {
+        return line.contains("Pangea") || line.contains("[pangea");
     }
 
     private static boolean isStackLine(String line) {

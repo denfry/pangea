@@ -37,14 +37,19 @@ final class Bot implements AutoCloseable {
 
     static final int PROTOCOL = 777;
     private static final int MAX_PACKET = 8 * 1024 * 1024;
+    private static final Duration COMMAND_GAP = Duration.ofMillis(200);
 
-    sealed interface Event permits Chat, Moved, Respawned, Suggestions, Disconnected {
+    sealed interface Event permits Chat, Moved, Joined, Respawned, Suggestions, Disconnected {
     }
 
     record Chat(String text) implements Event {
     }
 
     record Moved(double x, double y, double z) implements Event {
+    }
+
+    /** A game server accepted the player; behind a proxy, also after every server switch. */
+    record Joined(String dimension) implements Event {
     }
 
     record Respawned(String dimension) implements Event {
@@ -78,6 +83,7 @@ final class Bot implements AutoCloseable {
     private volatile float pitch;
     private volatile String dimension = "";
     private volatile String disconnectReason;
+    private long lastCommandNanos = System.nanoTime() - COMMAND_GAP.toNanos();
 
     private Bot(String name, Socket socket) throws IOException {
         this.name = name;
@@ -127,9 +133,18 @@ final class Bot implements AutoCloseable {
         return dimension;
     }
 
-    /** Sends a command as typed in chat, without the leading slash. */
-    void command(String command) throws IOException {
+    /**
+     * Sends a command as typed in chat, without the leading slash. Commands are at least
+     * {@link #COMMAND_GAP} apart, as a person types them: Velocity forwards commands that arrive
+     * faster than its rate limit (50 ms by default) to the backend instead of running them.
+     */
+    void command(String command) throws IOException, InterruptedException {
+        long wait = lastCommandNanos + COMMAND_GAP.toNanos() - System.nanoTime();
+        if (wait > 0) {
+            Thread.sleep(Duration.ofNanos(wait));
+        }
         send(0x07, new Wire.Out().string(command));
+        lastCommandNanos = System.nanoTime();
     }
 
     /** Asks for tab completions of {@code text} (with the leading slash); returns the request id. */
@@ -283,6 +298,7 @@ final class Bot implements AutoCloseable {
                 p.readBoolean();
                 p.readBoolean();
                 dimension = readSpawnDimension(p);
+                events.add(new Joined(dimension));
             }
             case 0x54 -> {
                 dimension = readSpawnDimension(p);

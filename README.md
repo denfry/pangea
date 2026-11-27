@@ -22,8 +22,8 @@ platform and no worrying about which one a server uses.
 ## Status
 
 Early and unstable (API 0.1). A first vertical slice runs one plugin jar (a homes plugin) unchanged
-on Paper, Folia, Fabric and NeoForge 26.3, checked by a bot that plays it through a vanilla client;
-Velocity comes next. See
+on Paper, Folia, Fabric and NeoForge 26.3, with its proxy part on Velocity, checked by a bot that
+plays it through a vanilla client. See
 [docs/research/05-vertical-slice.md](docs/research/05-vertical-slice.md) for what is verified and
 what is not, [docs/research](docs/research) for the research behind the design, and
 [docs/adr](docs/adr) for decisions.
@@ -31,6 +31,6 @@ what is not, [docs/research](docs/research) for the research behind the design, 
 ```sh
 export JAVA_HOME=<JDK 25>
 ./gradlew build
-scripts/smoke-paper.sh && scripts/smoke-fabric.sh && scripts/smoke-neoforge.sh
-scripts/conformance.sh paper   # or folia, fabric, neoforge: a vanilla-protocol bot plays the homes scenario
+scripts/smoke-paper.sh && scripts/smoke-fabric.sh && scripts/smoke-neoforge.sh && scripts/smoke-velocity.sh
+scripts/conformance.sh paper   # or folia, fabric, neoforge, velocity: a vanilla-protocol bot plays homes
 ```

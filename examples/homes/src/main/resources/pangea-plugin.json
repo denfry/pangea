@@ -3,6 +3,7 @@
   "version": "${version}",
   "api": "0.1",
   "entrypoints": {
-    "server": "io.github.denfry.pangea.examples.homes.HomesPlugin"
+    "server": "io.github.denfry.pangea.examples.homes.HomesPlugin",
+    "proxy": "io.github.denfry.pangea.examples.homes.NetworkHomes"
   }
 }

@@ -118,7 +118,7 @@ public final class HomesPlugin implements PangeaPlugin {
     }
 
     private Collection<String> homeNames(CommandSource source) {
-        return source.player().<Collection<String>>map(p -> homes(p).keySet()).orElse(List.of());
+        return source.serverPlayer().<Collection<String>>map(p -> homes(p).keySet()).orElse(List.of());
     }
 
     private Map<String, Location> homes(ServerPlayer player) {
@@ -126,7 +126,7 @@ public final class HomesPlugin implements PangeaPlugin {
     }
 
     private static ServerPlayer player(CommandSource source) throws CommandException {
-        return source.player().orElseThrow(() ->
+        return source.serverPlayer().orElseThrow(() ->
                 new CommandException(Component.text("Only players have homes.", NamedTextColor.RED)));
     }
 }
