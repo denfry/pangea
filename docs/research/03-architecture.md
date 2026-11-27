@@ -46,18 +46,52 @@ two shaded plugins meet, and doubles the test matrix.
 - **Pangea plugins cannot touch platform classes.** The plugin classloader only sees the JDK,
   `pangea-api`, Adventure and the plugin's own dependencies. Accidentally importing
   `org.bukkit.*` fails at load time on every platform, not only on the platform the author forgot to
-  test.
+  test. Platform code is possible only in declared platform modules (section 12).
 
 Costs we accept:
 
-- The admin installs one extra component. That is common practice (LuckPerms, ProtocolLib, Fabric
-  API).
-- Pangea plugins don't appear in the platform's `/plugins` or mod list. `/pangea plugins` lists them,
-  and the runtime registers under its own name.
-- Pangea owns plugin loading: discovery, dependency order, lifecycle, classloader isolation, and
-  library resolution (v1: plugins shade their libraries; Maven resolution later).
-- Plugins can't ship mixins or platform code. That is the intended boundary. The escape hatch for
-  knowingly platform-specific code is in section 12.
+- The admin installs one extra component. Admins accept that for well-known dependencies
+  (ProtocolLib, Fabric API; see [03b](03b-community-feedback.md)).
+- Pangea owns plugin loading: discovery, dependency order, lifecycle, classloader isolation.
+- Plugins can't ship mixins. Platform-specific code is allowed only in declared platform modules
+  (section 12).
+
+**The central risk, and the requirements it creates.** Community evidence
+([03b](03b-community-feedback.md)) shows what admins actually suffer from with shared layers. They
+lag Minecraft releases, they update under the admin, and nobody can tell which layer broke. A
+runtime sits under *every* Pangea plugin, so it concentrates exactly that risk. Shading wouldn't
+remove it: the adapters inside each shaded copy would lag in the same way, and we would add jar
+hell and duplicate mixins on top. So the runtime must meet these requirements:
+
+1. **Ship on Minecraft release day.** Adapters stay thin. CI runs the conformance suite against
+   pre-releases (26.4-pre-1 is out already), so a Minecraft release is a version bump, not a port.
+   Stage 4 budgets this.
+2. **Runtime updates never break plugins silently.**
+   - The API follows semver (section 13), and CI runs a binary-compatibility check (japicmp or
+     similar) on every release.
+   - A plugin that declares an API version the runtime can't serve is refused at load. The message
+     names the plugin, the required and present versions, and what to do.
+3. **No auto-updates and no downloads at boot.** The admin updates the runtime explicitly.
+   - Plugins shade their own libraries, which is safe because every plugin has its own classloader.
+   - Plugins must not bundle Adventure or Brigadier. The loader refuses jars that contain
+     `net.kyori.adventure` or `com.mojang.brigadier` classes, which removes the classic
+     Adventure jar hell.
+4. **Make every failure attributable.**
+   - Every event handler, task and command executor runs inside a wrapper. On error it logs the
+     plugin id and version with the stack trace, then continues.
+   - One plugin failing to enable never stops the others.
+   - The startup log prints a table of loaded plugins.
+5. **Be visible.**
+   - `/pangea plugins` shows id, version, state and declared platforms, and `/pangea commands` lists
+     commands with permissions.
+   - Bukkit's `/plugins` has no public API for adding entries, so on Paper the runtime appears as one
+     plugin and the startup log does the rest.
+   - Profiling: spark attributes classes only to Bukkit/Paper plugin classloaders
+     (`BukkitClassSourceLookup`). Pangea plugins would show up as "unknown". Plan: contribute a
+     class-source hook to spark upstream. Until then, Pangea's classloader names carry the plugin id
+     so stack traces stay readable.
+6. **Say plainly that Pangea is not a hybrid.** Admins distrust bridge layers. The docs and the
+   project pitch state that Pangea runs as an ordinary plugin or mod and patches nothing.
 
 ## 2. Modules
 
@@ -213,12 +247,30 @@ All v1 platforms have Brigadier, so Pangea uses it, behind its own thin layer:
   platform's source.
 - **cloud is not used in the API.** It is MIT and solid, but its API generations would leak into
   ours, and we don't need its platform modules.
-- **Registration timing:**
-  - On Paper, the runtime registers every Pangea command through `LifecycleEvents.COMMANDS` during
-    startup, which matches Pangea plugin enable.
-  - Mod loaders register through their command callbacks and resend the tree.
-  - Registering after startup becomes the capability `commands.dynamic`. Paper supports it only
-    through the legacy `CommandMap`.
+Evidence ([03b](03b-community-feedback.md)) confirms this choice. cloud's main pain is docs after a
+full API rewrite. Its integrations, Lamp's and CommandAPI's keep falling into the same holes:
+registration after startup, reload, unhandled exceptions, reaching into server internals. Pangea
+treats those holes as requirements:
+
+- **Register once, gate dynamically.**
+  - On Paper, the runtime registers all commands of all Pangea plugins in
+    `LifecycleEvents.COMMANDS` at startup. The ordering against Pangea's own plugin enable must be
+    verified in the vertical slice.
+  - On mod loaders the runtime registers through `CommandRegistrationCallback` /
+    `RegisterCommandsEvent`.
+  - Every node carries a `requires` predicate: plugin enabled AND permission granted. Disabling a
+    plugin makes its commands vanish from clients' trees after a resend. No platform has to support
+    unregistration, and nothing touches dispatcher internals. CommandAPI broke exactly that way.
+  - Commands added after startup remain the capability `commands.dynamic`.
+- **Exceptions never escape.** The runtime wraps every executor and suggestion provider. The sender
+  gets a generic error, and the log gets plugin id, command and stack trace.
+- **Vanilla clients only see vanilla argument types.** Pangea argument types (player, location,
+  item, duration…) are server-side parsers. Each maps to a vanilla client argument type for
+  completion, the way Paper's custom argument types do. A Pangea command can never send a client an
+  argument type it doesn't know.
+- **Descriptions and usage are part of the builder.** `/pangea commands` and generated help come for
+  free, which answers the "readable command list" request in Paper #8859.
+- **Docs ship with the API.** Every public command-API element has a compiled, tested example.
 
 ## 8. Text and chat
 
@@ -274,17 +326,40 @@ All v1 platforms have Brigadier, so Pangea uses it, behind its own thin layer:
   (matrix finding 9). If it comes, it ships as a Pangea-defined interface that economy plugins
   implement, not a Vault bridge.
 
-## 12. Escape hatch
+## 12. Platform modules (escape hatch) *(ADR)*
 
-Authors will sometimes need platform-specific code: Vault on Paper, a specific Fabric mod. The
-alternatives are forbidding that, or letting the plugin see platform classes.
+Authors will need platform-specific code: Vault on Paper, a particular Fabric mod, a Paper-only
+API. Evidence ([03b](03b-community-feedback.md)) says to provide a way out. Going below the
+abstraction is routine, and mature multi-platform projects keep explicit platform layers
+(LuckPerms, Grim, Architectury's `@ExpectPlatform`). It also says what goes wrong: abstractions
+built on platform internals break when the platform moves (CommandAPI on Paper 1.20.6).
 
-Proposal:
+The first proposal ("the whole plugin declares `platforms: [paper]` and sees Paper") was too
+coarse. It turns a plugin that needs one Vault hook into a Paper-only plugin. Revised design:
 
-- A plugin may declare `"platforms": ["paper"]` in its descriptor. The runtime then exposes that
-  platform's API packages to it and loads it only there.
-- The plugin is visibly non-portable: the runtime prints a notice on load, and listings mark it.
-- Portability stays the default, and going around it is explicit and honest.
+```json
+"entrypoints": { "server": "dev.example.shop.Shop" },
+"platform-modules": {
+  "paper":  { "entrypoint": "dev.example.shop.paper.VaultBridge", "versions": "26.3.x" },
+  "fabric": { "entrypoint": "dev.example.shop.fabric.CommonEconomyBridge", "versions": "26.3.x" }
+}
+```
+
+- **The portable core stays portable.** It is loaded everywhere and sees only the Pangea API.
+- **A platform module is loaded only on its platform**, in a child classloader that also sees that
+  platform's public API. It talks to the core through a Pangea service or an interface the core
+  defines. On other platforms it simply isn't loaded. That works the way `@ExpectPlatform` does in
+  Architectury.
+- **Modules are version-pinned.** A platform module whose `versions` range doesn't match the running
+  platform is skipped with a clear log line, and the capability it would provide is absent. Nothing
+  is loaded and then fails with `NoSuchMethodError` at runtime.
+- **Handles cross over through one typed accessor**: `Natives.unwrap(player, org.bukkit.entity.Player.class)`.
+  It works only inside a platform module.
+- **Pangea never exposes platform internals.** On Paper a module sees the Paper API, never `net.minecraft`
+  or CraftBukkit. On mod loaders the platform API *is* vanilla Minecraft plus the loader API, which
+  is why the version pin matters most there.
+- **A plugin can still be platform-only**, with no portable entrypoint and only a module. Listings
+  mark it as such.
 
 ## 13. Versioning and compatibility *(ADR)*
 
