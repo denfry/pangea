@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "pangea",
+  "version": "${version}",
+  "name": "Pangea",
+  "description": "Runs Pangea plugins (pangea/plugins) on Fabric servers.",
+  "license": "MIT",
+  "contact": {
+    "sources": "https://github.com/denfry/pangea"
+  },
+  "environment": "server",
+  "entrypoints": {
+    "server": ["io.github.denfry.pangea.platform.fabric.PangeaFabricMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "adventure-platform-fabric": "*"
+  }
+}

@@ -3,21 +3,24 @@
 # commands, stops it, and prints the Pangea lines of the log. Exit code 0 only if Pangea enabled
 # the homes plugin and answered /pangea plugins.
 #
-# Usage: scripts/smoke-paper.sh [paper-build]   (needs JAVA_HOME pointing at JDK 25; build first
-# with ./gradlew :pangea-platform-paper:build :example-homes:build)
-# Running it accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for run/paper.
+# Usage: scripts/smoke-paper.sh [build]            Paper (default build 263)
+#        PROJECT=folia scripts/smoke-paper.sh 28   Folia, same Pangea jar
+# Needs JAVA_HOME pointing at JDK 25; build first with
+# ./gradlew :pangea-platform-paper:build :example-homes:build
+# Running it accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for run/<project>.
 set -euo pipefail
 
+PROJECT="${PROJECT:-paper}"
 BUILD="${1:-263}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RUN="$ROOT/run/paper"
+RUN="$ROOT/run/$PROJECT"
 JAVA="${JAVA_HOME:?set JAVA_HOME to a JDK 25}/bin/java"
 source "$ROOT/scripts/lib-smoke.sh"
 
 mkdir -p "$RUN/plugins" "$RUN/pangea/plugins"
-JAR="$RUN/paper-26.3-$BUILD.jar"
+JAR="$RUN/$PROJECT-26.3-$BUILD.jar"
 if [[ ! -f "$JAR" ]]; then
-    URL=$(curl -fsS "https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/$BUILD" \
+    URL=$(curl -fsS "https://fill.papermc.io/v3/projects/$PROJECT/versions/26.3/builds/$BUILD" \
         | python -c "import json,sys;print(json.load(sys.stdin)['downloads']['server:default']['url'])")
     curl -fsSL -o "$JAR" "$URL"
 fi
