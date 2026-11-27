@@ -1,4 +1,4 @@
-package io.github.denfry.pangea.platform.fabric;
+package io.github.denfry.pangea.platform.modded;
 
 import io.github.denfry.pangea.api.data.PersistentData;
 import io.github.denfry.pangea.api.world.Location;
@@ -15,23 +15,25 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
-final class FabricServerPlayer implements io.github.denfry.pangea.api.world.ServerPlayer, ForwardingAudience.Single {
+final class ModdedServerPlayer implements io.github.denfry.pangea.api.world.ServerPlayer, ForwardingAudience.Single {
 
     private final MinecraftServer server;
     private final UUID uuid;
     private final String name;
-    private final FabricPermissions permissions;
+    private final LoaderHooks hooks;
+    private final ModdedPermissions permissions;
     private final PersistentData data;
     /** The vanilla player object, or null once the player has left. */
     private volatile ServerPlayer current;
 
-    FabricServerPlayer(MinecraftServer server, ServerPlayer player, FabricPermissions permissions) {
+    ModdedServerPlayer(MinecraftServer server, ServerPlayer player, LoaderHooks hooks, ModdedPermissions permissions) {
         this.server = server;
+        this.hooks = hooks;
         this.uuid = player.getUUID();
         this.name = player.getGameProfile().name();
         this.permissions = permissions;
         this.current = player;
-        this.data = new EncodedPersistentData(new AttachmentStore());
+        this.data = new EncodedPersistentData(new LoaderStore());
     }
 
     /** Called after the quit event: from then on the handle is offline. */
@@ -45,7 +47,8 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     /**
      * The current vanilla player object, or null when offline. The handle keeps the object it was
-     * created with, because Fabric's join event runs before the player is in the player list.
+     * created with, because a loader's join event may run before the player is in the player list
+     * (Fabric's does).
      * Vanilla replaces the object on respawn; the replacement is found by UUID.
      */
     private ServerPlayer current() {
@@ -71,8 +74,8 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
     @Override
     public Audience audience() {
         ServerPlayer player = current();
-        // adventure-platform-fabric makes every ServerPlayer an Audience.
-        return player == null ? Audience.empty() : player;
+        // adventure-platform-fabric / -neoforge make every ServerPlayer an Audience at runtime.
+        return player == null ? Audience.empty() : (Audience) (Object) player;
     }
 
     @Override
@@ -87,7 +90,7 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     @Override
     public Location location() {
-        return FabricWorlds.location(handle());
+        return ModdedWorlds.location(handle());
     }
 
     @Override
@@ -111,7 +114,7 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     private boolean teleportNow(Location target) {
         ServerPlayer player = current();
-        ServerLevel level = server.getLevel(FabricWorlds.key(target.world()));
+        ServerLevel level = server.getLevel(ModdedWorlds.key(target.world()));
         if (player == null || level == null) {
             return false;
         }
@@ -121,38 +124,32 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     @Override
     public String toString() {
-        return "FabricServerPlayer[" + name + "]";
+        return "ModdedServerPlayer[" + name + "]";
     }
 
-    /** All Pangea values in one persistent, copy-on-death attachment on the player. */
-    private final class AttachmentStore implements EncodedPersistentData.Store {
+    /** All Pangea values of the player in one map, stored wherever the loader keeps player data. */
+    private final class LoaderStore implements EncodedPersistentData.Store {
         @Override
         public Optional<String> get(String id) {
-            Map<String, String> values = handle().getAttached(PangeaFabricMod.DATA);
-            return values == null ? Optional.empty() : Optional.ofNullable(values.get(id));
+            return Optional.ofNullable(hooks.readData(handle()).get(id));
         }
 
         @Override
         public void put(String id, String encoded) {
             ServerPlayer player = handle();
-            Map<String, String> values = new HashMap<>(player.getAttachedOrElse(PangeaFabricMod.DATA, Map.of()));
+            Map<String, String> values = new HashMap<>(hooks.readData(player));
             values.put(id, encoded);
-            player.setAttached(PangeaFabricMod.DATA, Map.copyOf(values));
+            hooks.writeData(player, Map.copyOf(values));
         }
 
         @Override
         public void remove(String id) {
             ServerPlayer player = handle();
-            Map<String, String> values = player.getAttached(PangeaFabricMod.DATA);
-            if (values == null || !values.containsKey(id)) {
-                return;
-            }
-            Map<String, String> next = new HashMap<>(values);
-            next.remove(id);
-            if (next.isEmpty()) {
-                player.removeAttached(PangeaFabricMod.DATA);
-            } else {
-                player.setAttached(PangeaFabricMod.DATA, Map.copyOf(next));
+            Map<String, String> values = hooks.readData(player);
+            if (values.containsKey(id)) {
+                Map<String, String> next = new HashMap<>(values);
+                next.remove(id);
+                hooks.writeData(player, Map.copyOf(next));
             }
         }
     }

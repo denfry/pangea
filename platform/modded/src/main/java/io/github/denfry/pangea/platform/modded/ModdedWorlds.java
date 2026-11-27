@@ -1,4 +1,4 @@
-package io.github.denfry.pangea.platform.fabric;
+package io.github.denfry.pangea.platform.modded;
 
 import io.github.denfry.pangea.api.world.Location;
 import net.minecraft.core.registries.Registries;
@@ -7,9 +7,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 /** Conversions between Pangea locations and vanilla levels. */
-final class FabricWorlds {
+final class ModdedWorlds {
 
-    private FabricWorlds() {}
+    private ModdedWorlds() {}
 
     static ResourceKey<Level> key(String world) {
         return ResourceKey.create(Registries.DIMENSION, Identifier.parse(world));

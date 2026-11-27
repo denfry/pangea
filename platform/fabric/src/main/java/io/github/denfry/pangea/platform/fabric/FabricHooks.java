@@ -1,44 +1,71 @@
 package io.github.denfry.pangea.platform.fabric;
 
+import com.mojang.serialization.Codec;
 import io.github.denfry.pangea.api.command.Permission;
-import java.util.Collection;
-import java.util.HashMap;
+import io.github.denfry.pangea.platform.modded.LoaderHooks;
 import java.util.Map;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
 
 /**
- * Checks Pangea permission nodes through Fabric's permission API, so LuckPerms and other providers
- * answer them. Node {@code homes.use} becomes permission {@code homes:use}. Without a provider, the
- * node's declared default applies; "operators" means vanilla permission level 2.
+ * Fabric's side of the modded runtime. Permissions go through Fabric's permission API, so LuckPerms
+ * and other providers answer them; without a provider the node's declared default applies, and
+ * "operators" means vanilla permission level 2. Player data lives in one persistent, copy-on-death
+ * attachment.
  */
-final class FabricPermissions {
+final class FabricHooks implements LoaderHooks {
 
-    private volatile Map<String, Permission.Default> defaults = Map.of();
+    /** All Pangea data of a player, keyed by data key id; values are DataCodec JSON. */
+    static final AttachmentType<Map<String, String>> DATA = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath("pangea", "data"),
+            builder -> builder.persistent(Codec.unboundedMap(Codec.STRING, Codec.STRING)).copyOnDeath());
 
-    void update(Collection<Permission> declared) {
-        Map<String, Permission.Default> next = new HashMap<>();
-        for (Permission permission : declared) {
-            next.putIfAbsent(permission.node(), permission.fallback());
-        }
-        defaults = Map.copyOf(next);
+    @Override
+    public String platformName() {
+        return "fabric";
     }
 
-    boolean check(PermissionContextOwner owner, String node) {
-        Identifier id = identifier(node);
-        return switch (defaults.getOrDefault(node, Permission.Default.OPERATORS)) {
+    @Override
+    public boolean prefixLogLines() {
+        // The default Fabric console format omits logger names.
+        return true;
+    }
+
+    @Override
+    public boolean hasPermission(CommandSourceStack source, String node, Permission.Default fallback) {
+        return check(source, node, fallback);
+    }
+
+    @Override
+    public boolean hasPermission(ServerPlayer player, String node, Permission.Default fallback) {
+        return check(player, node, fallback);
+    }
+
+    private static boolean check(PermissionContextOwner owner, String node, Permission.Default fallback) {
+        Identifier id = LoaderHooks.permissionId(node);
+        return switch (fallback) {
             case EVERYONE -> owner.checkPermission(id, true);
             case NOBODY -> owner.checkPermission(id, false);
             case OPERATORS -> owner.checkPermission(id, PermissionLevel.GAMEMASTERS);
         };
     }
 
-    static Identifier identifier(String node) {
-        int dot = node.indexOf('.');
-        if (dot <= 0 || dot == node.length() - 1) {
-            throw new IllegalArgumentException("Permission node needs at least two parts: " + node);
+    @Override
+    public Map<String, String> readData(ServerPlayer player) {
+        return player.getAttachedOrElse(DATA, Map.of());
+    }
+
+    @Override
+    public void writeData(ServerPlayer player, Map<String, String> values) {
+        if (values.isEmpty()) {
+            player.removeAttached(DATA);
+        } else {
+            player.setAttached(DATA, values);
         }
-        return Identifier.fromNamespaceAndPath(node.substring(0, dot), node.substring(dot + 1));
     }
 }

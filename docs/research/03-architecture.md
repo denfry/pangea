@@ -105,8 +105,8 @@ pangea-api              public API, pure Java; depends on adventure-api only (se
 pangea-runtime          platform-neutral implementation: plugin loader, event bus, capability
                         registry, command compiler, strict mode
 pangea-platform-paper   Paper + Folia adapter (Paper API only)
-pangea-platform-mod     shared mod tier: vanilla-facing code + the one mixin set
-pangea-platform-fabric  thin loader adapter over pangea-platform-mod
+pangea-platform-modded  shared mod tier: vanilla-facing code + the one mixin set
+pangea-platform-fabric  thin loader adapter over pangea-platform-modded
 pangea-platform-neoforge
 pangea-platform-velocity
 pangea-testkit          in-memory platform for plugin unit tests + the conformance suite
@@ -115,7 +115,7 @@ pangea-testkit          in-memory platform for plugin unit tests + the conforman
 `server` and `proxy` are packages in one API artifact, not separate artifacts. A plugin declares the
 environments it runs in, and the runtime refuses to load a server entrypoint on a proxy.
 
-Forge (later) is one more thin adapter over `pangea-platform-mod`. Sponge and Spigot (later) are
+Forge (later) is one more thin adapter over `pangea-platform-modded`. Sponge and Spigot (later) are
 full adapters like Paper's.
 
 ## 3. Plugin model
@@ -225,9 +225,10 @@ guarded call. Off by default in production, measured in stage 4.
   generated from platform events. Each adapter maps its platform hooks onto them.
 - **Semantics live in the API and are proven by tests.** Cancellation, priority order, what
   `ignoreCancelled` means, and which causes fire the event are specified in javadoc. The
-  **conformance suite** (`pangea-testkit`) runs the same scenarios against every adapter on a real
-  server: Paper and Folia via run-paper, Fabric and NeoForge via their gametest frameworks,
-  Velocity with a bot client. Where the matrix found different behaviour (menu clicks, block
+  **conformance suite** (`pangea-conformance`) runs the same scenarios against every adapter on a
+  real server, driven by a headless vanilla-protocol client. The slice replaced the per-platform
+  frameworks planned here (run-paper, gametest): one harness serves every platform and goes
+  through the network path players use. Where the matrix found different behaviour (menu clicks, block
   causes), the suite is the specification.
 - Subscription is plain code, with no annotations or reflection:
   `events.on(BlockBreakEvent.class, Priority.NORMAL, e -> ...)`.

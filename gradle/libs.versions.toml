@@ -9,6 +9,10 @@ fabric-loom = "1.19.4"
 fabric-loader = "0.20.1"
 fabric-api = "0.166.2+26.3"
 adventure-platform-fabric = "7.2.0"
+neoforge = "26.3.0.118"
+neoform = "26.3-1"
+moddev = "2.0.149"
+adventure-platform-neoforge = "7.2.0"
 junit = "5.13.4"
 
 [libraries]
@@ -20,9 +24,11 @@ paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
 fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api" }
 adventure-platform-fabric = { module = "net.kyori:adventure-platform-fabric", version.ref = "adventure-platform-fabric" }
+adventure-platform-neoforge = { module = "net.kyori:adventure-platform-neoforge", version.ref = "adventure-platform-neoforge" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 [plugins]
 fabric-loom = { id = "net.fabricmc.fabric-loom", version.ref = "fabric-loom" }
+moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }

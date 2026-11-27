@@ -1,0 +1,31 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/denfry/pangea/issues"
+
+[[mods]]
+modId = "pangea"
+version = "${version}"
+displayName = "Pangea"
+description = "Runs Pangea plugins (pangea/plugins) on NeoForge servers."
+
+[[dependencies.pangea]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.pangea]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.pangea]]
+modId = "adventure_platform_neoforge"
+type = "required"
+versionRange = "[7.2,8)"
+ordering = "NONE"
+side = "SERVER"

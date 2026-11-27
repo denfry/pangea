@@ -11,7 +11,7 @@ dependencies {
     // Adventure on Fabric; shipped inside the runtime jar so admins install one file.
     implementation(libs.adventure.platform.fabric)
     include(libs.adventure.platform.fabric)
-    implementation(project(":pangea-runtime"))
+    implementation(project(":pangea-platform-modded"))
 }
 
 tasks.processResources {

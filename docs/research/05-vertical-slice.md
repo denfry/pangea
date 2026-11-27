@@ -1,4 +1,4 @@
-# Vertical slice, step 1: Paper/Folia and Fabric
+# Vertical slice: Paper/Folia, Fabric and NeoForge
 
 Date: 2026-11-27. Branch `slice/paper-fabric`. It checks the architecture
 ([03](03-architecture.md)) against real servers before more of the API is written. Platform order
@@ -11,7 +11,9 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 | `pangea-api` | Plugin entry point and context, execution-context scheduler, command tree builder, permissions with defaults, persistent data keys and types, join/quit events, `Location`, `ServerPlayer` (Adventure `Audience`) |
 | `pangea-runtime` | Plugin discovery in `pangea/plugins`, descriptor parsing, API version check, isolating class loader, event bus, per-plugin scheduler with cancellation, command registry and compiler to Brigadier, data codec, `/pangea plugins` and `/pangea commands` |
 | `pangea-platform-paper` | One adapter for Paper and Folia: regionised schedulers, PDC storage, commands through `LifecycleEvents.COMMANDS`, Bukkit permission defaults |
-| `pangea-platform-fabric` | Server-thread tick scheduler, data attachment storage, Fabric permission API, adventure-platform-fabric bundled jar-in-jar |
+| `pangea-platform-modded` | The shared mod tier, compiled against plain vanilla 26.3 classes (ModDevGradle in vanilla mode): runtime lifecycle, server-thread tick scheduler, player handles, command source bridge, command registration. A loader supplies a `LoaderHooks` with permissions, data storage and log format |
+| `pangea-platform-fabric` | Fabric API events wired to the shared tier (about 100 lines), data attachment storage, Fabric permission API, adventure-platform-fabric bundled jar-in-jar |
+| `pangea-platform-neoforge` | NeoForge events wired to the shared tier (about 180 lines), data attachment storage, NeoForge `PermissionAPI`, adventure-platform-neoforge bundled jar-in-jar |
 | `example-homes` | `/sethome`, `/home`, `/delhome`, `/homes`: a 12 KB jar with one class and `pangea-plugin.json`, with no platform metadata |
 | `pangea-conformance` | Test harness, not shipped: a headless vanilla 26.3 client (protocol 777, offline mode, plain JDK) and the homes scenario. It owns the server process, so it can restart it |
 
@@ -20,19 +22,22 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 | Check | How | Result |
 |---|---|---|
 | Runtime behaviour | `./gradlew build`: 26 unit tests (loader, class isolation, API versions, codec, events, command compiler) | pass |
-| The same homes jar loads and enables on Paper 26.3 (build 263), Folia 26.3 (build 28), Fabric 26.3 (Loader 0.20.1, Fabric API 0.166.2) | `scripts/smoke-paper.sh`, `PROJECT=folia scripts/smoke-paper.sh 28`, `scripts/smoke-fabric.sh` | pass on all three |
+| The same homes jar loads and enables on Paper 26.3 (build 263), Folia 26.3 (build 28), Fabric 26.3 (Loader 0.20.1, Fabric API 0.166.2), NeoForge 26.3.0.118 | `scripts/smoke-paper.sh`, `PROJECT=folia scripts/smoke-paper.sh 28`, `scripts/smoke-fabric.sh`, `scripts/smoke-neoforge.sh` | pass on all four |
 | Gate 2 of [04-risks](04-risks.md#gates-for-the-vertical-slice): Paper's `LifecycleEvents.COMMANDS` sees commands registered during Pangea plugin enable | console `/pangea commands` on Paper and Folia lists all homes commands | pass |
-| Command failures stay inside Pangea | console `/homes` → "Only players have homes." (`CommandException` path) on all three | pass |
+| Command failures stay inside Pangea | console `/homes` → "Only players have homes." (`CommandException` path) on all four | pass |
 | A plugin importing a non-API class is refused at load with a readable reason | unit test `referencingClassesOutsideTheApiIsRefusedAtLoad` | pass |
 | A plugin jar bundling Adventure is refused | unit test `bundledAdventureIsRejected`. The check also caught test plugins placed in the runtime's own package, which is the intended behaviour | pass |
-| Player flows, seen from a vanilla client: commands and their replies, suggestions, a permission refused and then granted through operator status, data across a rejoin and a server restart, the join event reading stored data, teleports within and across dimensions, errors reported to the player, no exception from Pangea in the log | `scripts/conformance.sh paper\|folia\|fabric`: 15 checks | 15/15 on Paper, Folia and Fabric |
+| Player flows, seen from a vanilla client: commands and their replies, suggestions, a permission refused and then granted through operator status, data across a rejoin and a server restart, the join event reading stored data, teleports within and across dimensions, errors reported to the player, no exception from Pangea in the log | `scripts/conformance.sh paper\|folia\|fabric\|neoforge`: 15 checks | 15/15 on Paper, Folia, Fabric and NeoForge |
+| A vanilla client can join a NeoForge server running Pangea (gate 3 of [04-risks](04-risks.md#gates-for-the-vertical-slice) for NeoForge) | the conformance bot is a vanilla 26.3 client | pass |
 
 ## Not verified yet
 
 - Permission checks through LuckPerms. The conformance run covers vanilla operator status only.
 - Player death and respawn while a plugin holds a player handle.
 - Strict mode, menus, capabilities: not implemented yet.
-- NeoForge, Velocity, Quilt Loader: not started.
+- Permission checks through NeoForge's `PermissionAPI` with a real handler (LuckPerms). Only the
+  default handler ran.
+- Velocity, Quilt Loader: not started.
 - Gates 1 and 3–6 of [04-risks](04-risks.md#gates-for-the-vertical-slice).
 
 ## Deviations from the architecture
@@ -52,6 +57,27 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
 
 ## Findings worth keeping
 
+- **NeoForge gathers permission nodes once.** `PermissionGatherEvent.Nodes` fires during server
+  start, after worlds load and before `ServerStartedEvent`, and `PermissionAPI` throws for nodes
+  it did not gather. Plugins declare permissions while enabling, so on NeoForge Pangea enables
+  plugins inside that event; otherwise LuckPerms and other handlers would never see their nodes.
+  Calling `PermissionAPI.initializePermissionAPI()` again is reserved for NeoForge and logs a
+  warning, so it is not an option. A node declared after the gathering (a command registered at
+  runtime) falls back to its default until the next restart.
+- **The shared mod tier is real.** Fabric and NeoForge share everything except permissions, data
+  storage and event wiring. The NeoForge adapter took about 180 lines on top of it, and it passed
+  the conformance run on its first full attempt. Both loaders run unobfuscated Mojang names, so
+  the shared module compiles against vanilla classes without remapping.
+- adventure-platform-neoforge 7.2.0 is self-contained (Adventure inside through jar-in-jar) and
+  makes `ServerPlayer` and `CommandSourceStack` audiences, like its Fabric sibling. Pangea's
+  NeoForge jar embeds it non-transitively.
+- On Windows, NeoForge's debug log appender records netty failing to load macOS and Linux native
+  transports. That is noise, unrelated to Pangea; the NeoForge smoke check therefore counts only
+  exceptions with Pangea frames.
+- Fabric prints "Done" before `SERVER_STARTED`, which is when Pangea enables plugins. The harness
+  waits for Pangea's plugin summary rather than "Done": one restart check failed when the bot
+  joined in that window.
+
 - **The conformance run found a bug the smoke tests could not.** Fabric API fires its play-join
   event before vanilla adds the player to the player list. Pangea's Fabric handles looked players
   up there, so every join handler that touched the player failed with "not online". Handles now
@@ -70,10 +96,11 @@ as agreed: Paper and Fabric first, then NeoForge, Velocity and the rest of Folia
   `CommandSourceStack`, so the Fabric adapter needs no text conversion code.
 - Fabric's console format omits logger names. Plugin log lines carry an explicit `[Pangea] [id]`
   prefix there, otherwise admins can't tell plugins apart.
-- On Fabric the vanilla `ServerPlayer` object is replaced on respawn. Pangea handles therefore look
-  players up by UUID, and "entity retired" means "player left", not "object replaced".
-- Both platforms compile cleanly under `-Xlint:all -Werror` against the real 26.3 APIs. The adapters
-  are small: Paper about 550 lines, Fabric about 700.
+- Vanilla replaces the `ServerPlayer` object on respawn. Pangea handles on the mod loaders follow
+  the replacement by UUID, and "entity retired" means "player left", not "object replaced".
+- Every platform compiles cleanly under `-Xlint:all -Werror` against the real 26.3 APIs. The
+  adapters are small: Paper about 550 lines; the shared mod tier about 790, plus 100 for Fabric
+  and 180 for NeoForge.
 
 ## How to reproduce
 
@@ -86,6 +113,8 @@ scripts/smoke-fabric.sh                   # Fabric Loader 0.20.1 + Fabric API 0.
 scripts/conformance.sh paper              # the same three servers, driven by the bot
 scripts/conformance.sh folia
 scripts/conformance.sh fabric
+scripts/smoke-neoforge.sh                 # NeoForge 26.3.0.118, installed with its installer
+scripts/conformance.sh neoforge
 ```
 
 The smoke scripts download the servers into `run/` (git-ignored) and accept the Minecraft EULA for

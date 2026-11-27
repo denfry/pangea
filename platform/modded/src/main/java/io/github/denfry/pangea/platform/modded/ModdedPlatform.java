@@ -1,4 +1,4 @@
-package io.github.denfry.pangea.platform.fabric;
+package io.github.denfry.pangea.platform.modded;
 
 import io.github.denfry.pangea.api.PlatformInfo;
 import io.github.denfry.pangea.api.PluginLogger;
@@ -9,16 +9,19 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-final class FabricPlatform implements Platform {
+final class ModdedPlatform implements Platform {
 
     private final MinecraftServer server;
     private final PlatformInfo info;
-    private final FabricScheduler scheduler;
+    private final ModdedScheduler scheduler;
 
-    FabricPlatform(MinecraftServer server) {
+    private final boolean prefixLogLines;
+
+    ModdedPlatform(MinecraftServer server, LoaderHooks hooks) {
         this.server = server;
-        this.info = new PlatformInfo("fabric", server.getServerVersion(), false);
-        this.scheduler = new FabricScheduler(server);
+        this.info = new PlatformInfo(hooks.platformName(), server.getServerVersion(), false);
+        this.prefixLogLines = hooks.prefixLogLines();
+        this.scheduler = new ModdedScheduler(server);
     }
 
     @Override
@@ -29,8 +32,8 @@ final class FabricPlatform implements Platform {
     @Override
     public PluginLogger logger(String name) {
         Logger logger = LoggerFactory.getLogger("pangea".equals(name) ? "Pangea" : "Pangea/" + name);
-        // The default Fabric console format omits logger names, so the prefix carries the attribution.
-        String prefix = "pangea".equals(name) ? "[Pangea] " : "[Pangea] [" + name + "] ";
+        // Some loaders' console formats omit logger names; then the prefix carries the attribution.
+        String prefix = !prefixLogLines ? "" : "pangea".equals(name) ? "[Pangea] " : "[Pangea] [" + name + "] ";
         return new PluginLogger() {
             @Override
             public void info(String message) {
@@ -50,7 +53,7 @@ final class FabricPlatform implements Platform {
     }
 
     @Override
-    public FabricScheduler scheduler() {
+    public ModdedScheduler scheduler() {
         return scheduler;
     }
 

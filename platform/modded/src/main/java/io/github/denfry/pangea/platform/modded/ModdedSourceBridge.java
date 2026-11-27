@@ -1,4 +1,4 @@
-package io.github.denfry.pangea.platform.fabric;
+package io.github.denfry.pangea.platform.modded;
 
 import io.github.denfry.pangea.api.command.CommandSource;
 import io.github.denfry.pangea.api.command.Permission;
@@ -9,12 +9,12 @@ import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.audience.ForwardingAudience;
 import net.minecraft.commands.CommandSourceStack;
 
-final class FabricSourceBridge implements BrigadierCompiler.SourceBridge<CommandSourceStack> {
+final class ModdedSourceBridge implements BrigadierCompiler.SourceBridge<CommandSourceStack> {
 
-    private final FabricPlayers players;
-    private final FabricPermissions permissions;
+    private final ModdedPlayers players;
+    private final ModdedPermissions permissions;
 
-    FabricSourceBridge(FabricPlayers players, FabricPermissions permissions) {
+    ModdedSourceBridge(ModdedPlayers players, ModdedPermissions permissions) {
         this.players = players;
         this.permissions = permissions;
     }
@@ -31,13 +31,16 @@ final class FabricSourceBridge implements BrigadierCompiler.SourceBridge<Command
         return permissions.check(source, permission.node());
     }
 
-    /** adventure-platform-fabric makes {@link CommandSourceStack} a forwarding audience. */
-    private record Source(CommandSourceStack stack, Optional<ServerPlayer> player, FabricPermissions permissions)
+    /**
+     * adventure-platform-fabric and adventure-platform-neoforge make {@link CommandSourceStack} an
+     * audience at runtime; this module compiles against plain vanilla classes, hence the cast.
+     */
+    private record Source(CommandSourceStack stack, Optional<ServerPlayer> player, ModdedPermissions permissions)
             implements CommandSource, ForwardingAudience.Single {
 
         @Override
         public Audience audience() {
-            return stack;
+            return (Audience) (Object) stack;
         }
 
         @Override

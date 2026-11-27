@@ -1,4 +1,4 @@
-package io.github.denfry.pangea.platform.fabric;
+package io.github.denfry.pangea.platform.modded;
 
 import io.github.denfry.pangea.api.scheduler.Scheduler;
 import io.github.denfry.pangea.api.scheduler.Task;
@@ -16,15 +16,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * Fabric runs the game on one thread, so the global, region and entity contexts all mean "the
+ * Vanilla runs the game on one thread, so the global, region and entity contexts all mean "the
  * server thread, on a later tick". Entity tasks additionally stop, and run their retired callback,
  * once the entity is gone. Async work uses a small daemon pool.
  */
-final class FabricScheduler implements Scheduler {
+final class ModdedScheduler implements Scheduler {
 
     private static final long MILLIS_PER_TICK = 50;
+    private static final Logger LOG = LoggerFactory.getLogger("Pangea");
 
     private final MinecraftServer server;
     private final PriorityQueue<Entry> queue =
@@ -33,7 +36,7 @@ final class FabricScheduler implements Scheduler {
     private long currentTick;
     private long sequence;
 
-    FabricScheduler(MinecraftServer server) {
+    ModdedScheduler(MinecraftServer server) {
         this.server = server;
         AtomicInteger threads = new AtomicInteger();
         this.async = Executors.newScheduledThreadPool(2, runnable -> {
@@ -87,7 +90,7 @@ final class FabricScheduler implements Scheduler {
 
     @Override
     public TaskContext region(Location location) {
-        if (server.getLevel(FabricWorlds.key(location.world())) == null) {
+        if (server.getLevel(ModdedWorlds.key(location.world())) == null) {
             throw new IllegalArgumentException("World is not loaded: " + location.world());
         }
         return new ServerThread(() -> true, null);
@@ -100,7 +103,7 @@ final class FabricScheduler implements Scheduler {
 
     @Override
     public TaskContext entity(Entity entity, Runnable retired) {
-        if (!(entity instanceof FabricServerPlayer player)) {
+        if (!(entity instanceof ModdedServerPlayer player)) {
             throw new IllegalArgumentException("Not an entity of this platform: " + entity);
         }
         return new ServerThread(player::isOnline, retired);
@@ -157,7 +160,7 @@ final class FabricScheduler implements Scheduler {
             runnable.run();
         } catch (RuntimeException | LinkageError e) {
             // Plugin tasks are already guarded per plugin; this protects the server tick itself.
-            PangeaFabricMod.LOG.error("Pangea scheduled task failed", e);
+            LOG.error("Pangea scheduled task failed", e);
         }
     }
 
