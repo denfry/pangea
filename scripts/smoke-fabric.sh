@@ -31,7 +31,13 @@ fi
 cp "$ROOT"/platform/fabric/build/libs/pangea-fabric-*.jar "$RUN/mods/pangea-fabric.jar"
 cp "$ROOT"/examples/homes/build/libs/example-homes-*.jar "$RUN/pangea/plugins/homes.jar"
 echo "eula=true" > "$RUN/eula.txt"
-printf 'server-port=25598\nonline-mode=false\nspawn-protection=0\n' > "$RUN/server.properties"
+printf 'server-port=25598\nonline-mode=false\nspawn-protection=0\nallow-flight=true
+white-list=false\n' > "$RUN/server.properties"
+
+if [[ "${CONFORMANCE:-0}" == 1 ]]; then
+    conformance_run "$RUN" 25598 fabric "$JAVA" -Xmx2G -jar "$LAUNCHER" nogui
+    exit
+fi
 
 SMOKE_COMMANDS=$'pangea plugins\npangea commands\nhomes'
 smoke_run "$RUN" 420 "$JAVA" -Xmx2G -jar "$LAUNCHER" nogui

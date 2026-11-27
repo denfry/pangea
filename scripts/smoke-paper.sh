@@ -28,7 +28,13 @@ fi
 cp "$ROOT"/platform/paper/build/libs/pangea-paper-*.jar "$RUN/plugins/pangea-paper.jar"
 cp "$ROOT"/examples/homes/build/libs/example-homes-*.jar "$RUN/pangea/plugins/homes.jar"
 echo "eula=true" > "$RUN/eula.txt"
-printf 'server-port=25599\nonline-mode=false\nspawn-protection=0\n' > "$RUN/server.properties"
+printf 'server-port=25599\nonline-mode=false\nspawn-protection=0\nallow-flight=true
+white-list=false\n' > "$RUN/server.properties"
+
+if [[ "${CONFORMANCE:-0}" == 1 ]]; then
+    conformance_run "$RUN" 25599 "$PROJECT" "$JAVA" -Xmx2G -jar "$JAR" --nogui
+    exit
+fi
 
 SMOKE_COMMANDS=$'pangea plugins\npangea commands\nhomes'
 smoke_run "$RUN" 300 "$JAVA" -Xmx2G -jar "$JAR" --nogui

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared by the smoke scripts: starts a server as a coprocess, waits for it, feeds console commands,
-# stops it and checks the log.
+# stops it and checks the log. With CONFORMANCE=1 the scripts hand the prepared server to the
+# conformance harness instead (conformance_run).
 #
 # smoke_run <run-dir> <timeout-seconds> <server command...>
 #   Commands to send are read from SMOKE_COMMANDS (newline-separated); the log ends up in
@@ -37,4 +38,15 @@ smoke_run() {
         fi
         sleep 1
     done
+}
+
+# conformance_run <run-dir> <port> <platform> <java> <server command...>
+#   Runs the conformance harness (conformance/build/libs/pangea-conformance.jar). It starts,
+#   restarts and stops the server itself and drives it with a vanilla-protocol bot.
+conformance_run() {
+    local run="$1" port="$2" platform="$3" java="$4"
+    shift 3
+    local harness
+    harness="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/conformance/build/libs/pangea-conformance.jar"
+    "$java" -jar "$harness" --dir "$run" --port "$port" --platform "$platform" -- "$@"
 }

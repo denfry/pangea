@@ -1,0 +1,151 @@
+package io.github.denfry.pangea.conformance;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Runs the conformance scenarios against one server.
+ *
+ * <pre>
+ * java -jar pangea-conformance.jar --dir run/paper --port 25599 --platform paper -- java -jar paper.jar --nogui
+ * </pre>
+ *
+ * The harness owns the server process: it starts it, restarts it to check persistence and stops it.
+ * Exit code 0 only if every check passed.
+ */
+public final class Conformance {
+
+    private final Path directory;
+    private final List<String> command;
+    private final int port;
+    private final Path log;
+    private final List<Result> results = new ArrayList<>();
+    private ServerProcess server;
+    private int serverStartMark;
+    private final List<String> serverLines = new ArrayList<>();
+
+    record Result(String name, boolean passed, String detail, Duration took) {
+    }
+
+    @FunctionalInterface
+    interface Check {
+        void run() throws Exception;
+    }
+
+    private Conformance(Path directory, List<String> command, int port) {
+        this.directory = directory;
+        this.command = command;
+        this.port = port;
+        this.log = directory.resolve("conformance.log");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path dir = null;
+        int port = 25565;
+        String platform = "unknown";
+        int split = Arrays.asList(args).indexOf("--");
+        if (split < 0 || split == args.length - 1) {
+            usage();
+        }
+        for (int i = 0; i < split; i += 2) {
+            if (i + 1 >= split) {
+                usage();
+            }
+            switch (args[i]) {
+                case "--dir" -> dir = Path.of(args[i + 1]).toAbsolutePath();
+                case "--port" -> port = Integer.parseInt(args[i + 1]);
+                case "--platform" -> platform = args[i + 1];
+                default -> usage();
+            }
+        }
+        if (dir == null) {
+            usage();
+        }
+        Conformance harness = new Conformance(dir, List.of(args).subList(split + 1, args.length), port);
+        Files.deleteIfExists(harness.log);
+        boolean passed;
+        try {
+            new HomesScenario(harness).run();
+        } finally {
+            harness.stopServer();
+            passed = harness.report(platform);
+        }
+        System.exit(passed ? 0 : 1);
+    }
+
+    private static void usage() {
+        System.err.println("usage: --dir <server dir> [--port <port>] [--platform <name>] -- <server command...>");
+        System.exit(2);
+    }
+
+    /** Runs one named check; a failure is recorded and the scenario continues. */
+    boolean check(String name, Check check) {
+        long start = System.nanoTime();
+        String detail = "";
+        boolean passed;
+        try {
+            check.run();
+            passed = true;
+        } catch (CheckFailed e) {
+            passed = false;
+            detail = e.getMessage();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            passed = false;
+            detail = "interrupted";
+        } catch (Exception e) {
+            passed = false;
+            detail = e.toString();
+        }
+        Duration took = Duration.ofNanos(System.nanoTime() - start);
+        results.add(new Result(name, passed, detail, took));
+        System.out.printf("%s  %s%s%n", passed ? "PASS" : "FAIL", name, passed ? "" : ": " + detail);
+        return passed;
+    }
+
+    void startServer() throws IOException, InterruptedException, CheckFailed {
+        server = ServerProcess.start(directory, command, log);
+        serverStartMark = 0;
+        server.awaitLine(0, line -> line.contains("Done ("), Duration.ofMinutes(5), "\"Done (\" startup line");
+    }
+
+    void stopServer() throws InterruptedException {
+        if (server != null) {
+            server.stop(Duration.ofMinutes(2));
+            serverLines.addAll(server.linesSince(serverStartMark));
+            server = null;
+        }
+    }
+
+    ServerProcess server() throws CheckFailed {
+        if (server == null) {
+            throw new CheckFailed("server is not running");
+        }
+        return server;
+    }
+
+    Bot join(String name) throws IOException, InterruptedException {
+        return Bot.join("127.0.0.1", port, name, Duration.ofSeconds(60));
+    }
+
+    /** Every server output line from all runs so far, including the current one. */
+    List<String> allServerLines() {
+        List<String> all = new ArrayList<>(serverLines);
+        if (server != null) {
+            all.addAll(server.linesSince(serverStartMark));
+        }
+        return all;
+    }
+
+    private boolean report(String platform) {
+        long passed = results.stream().filter(Result::passed).count();
+        System.out.printf("%nConformance on %s: %d/%d checks passed (server log: %s)%n",
+                platform, passed, results.size(), log);
+        return !results.isEmpty() && passed == results.size();
+    }
+}
