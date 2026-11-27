@@ -31,6 +31,6 @@ SMOKE_COMMANDS=$'pangea plugins\npangea commands\nhomes'
 smoke_run "$RUN" 300 "$JAVA" -Xmx2G -jar "$JAR" --nogui
 
 LOG="$RUN/console.plain.log"
-sed 's/\[[0-9;]*m//g' "$RUN/console.log" > "$LOG"
+sed 's/\x1b\[[0-9;]*m//g' "$RUN/console.log" > "$LOG"
 grep -E '\[Pangea\]|Pangea plugins|/(pangea|sethome|home|delhome|homes) |Only players|Exception' "$LOG" || true
 grep -q 'homes .* - enabled' "$LOG" && grep -q 'Pangea plugins (1)' "$LOG" && ! grep -q 'Exception' "$LOG"
