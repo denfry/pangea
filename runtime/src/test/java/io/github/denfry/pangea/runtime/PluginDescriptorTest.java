@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.denfry.pangea.api.Environment;
 import java.io.StringReader;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class PluginDescriptorTest {
@@ -21,7 +23,27 @@ class PluginDescriptorTest {
         assertEquals("homes", d.id());
         assertEquals("1.0.0", d.version());
         assertEquals(new ApiVersion(0, 1), d.api());
-        assertEquals("com.example.homes.Homes", d.serverEntrypoint());
+        assertEquals(Optional.of("com.example.homes.Homes"), d.entrypoint(Environment.SERVER));
+        assertEquals(Optional.empty(), d.entrypoint(Environment.PROXY));
+    }
+
+    @Test
+    void parsesServerAndProxyEntrypoints() throws InvalidPluginException {
+        PluginDescriptor d = parse("""
+                {"id": "homes", "version": "1.0.0", "api": "0.1",
+                 "entrypoints": {"server": "a.Server", "proxy": "a.Proxy"}}""");
+        assertEquals(Optional.of("a.Server"), d.entrypoint(Environment.SERVER));
+        assertEquals(Optional.of("a.Proxy"), d.entrypoint(Environment.PROXY));
+    }
+
+    @Test
+    void needsAtLeastOneKnownEntrypoint() {
+        var none = assertThrows(InvalidPluginException.class, () -> parse("""
+                {"id": "homes", "version": "1", "api": "0.1", "entrypoints": {}}"""));
+        assertTrue(none.getMessage().contains("server or a proxy"), none.getMessage());
+        var unknown = assertThrows(InvalidPluginException.class, () -> parse("""
+                {"id": "homes", "version": "1", "api": "0.1", "entrypoints": {"server": "a.B", "client": "a.C"}}"""));
+        assertTrue(unknown.getMessage().contains("'client'"), unknown.getMessage());
     }
 
     @Test

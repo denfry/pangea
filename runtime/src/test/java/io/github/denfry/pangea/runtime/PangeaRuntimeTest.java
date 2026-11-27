@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.denfry.pangea.api.Environment;
 import io.github.denfry.pangea.api.PlatformInfo;
 import io.github.denfry.pangea.api.PluginLogger;
 import io.github.denfry.pangea.api.scheduler.Scheduler;
@@ -35,6 +36,7 @@ class PangeaRuntimeTest {
 
     final List<String> log = new ArrayList<>();
     final List<Task> cancelled = new ArrayList<>();
+    Environment environment = Environment.SERVER;
 
     @Test
     void loadsEnablesAndStopsAPlugin() throws IOException {
@@ -52,6 +54,20 @@ class PangeaRuntimeTest {
         assertFalse(runtime.isEnabled("good"));
         assertTrue(log.contains("good INFO disabled"), log.toString());
         assertEquals(1, cancelled.size(), "the repeating task must be cancelled on stop");
+    }
+
+    @Test
+    void aPluginWithoutAnEntrypointForThisEnvironmentIsNotLoaded() throws IOException {
+        writePluginJar("good.jar", "good", "0.1", GoodPlugin.class);
+        environment = Environment.PROXY;
+        PangeaRuntime runtime = new PangeaRuntime(new RecordingPlatform());
+
+        runtime.start();
+
+        assertTrue(runtime.plugins().isEmpty());
+        assertFalse(log.stream().anyMatch(l -> l.contains("WARN")), log.toString());
+        assertTrue(log.stream().anyMatch(l -> l.contains("good 1.0 has no proxy entrypoint")), log.toString());
+        runtime.stop();
     }
 
     @Test
@@ -139,7 +155,7 @@ class PangeaRuntimeTest {
     final class RecordingPlatform implements Platform {
         @Override
         public PlatformInfo info() {
-            return new PlatformInfo("test", "26.3", false);
+            return new PlatformInfo("test", environment, "26.3", false);
         }
 
         @Override

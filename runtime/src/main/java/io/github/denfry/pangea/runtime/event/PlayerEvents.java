@@ -2,6 +2,8 @@ package io.github.denfry.pangea.runtime.event;
 
 import io.github.denfry.pangea.api.event.PlayerJoinEvent;
 import io.github.denfry.pangea.api.event.PlayerQuitEvent;
+import io.github.denfry.pangea.api.proxy.ProxyJoinEvent;
+import io.github.denfry.pangea.api.proxy.ProxyPlayer;
 import io.github.denfry.pangea.api.world.ServerPlayer;
 import java.util.Objects;
 
@@ -18,6 +20,12 @@ public final class PlayerEvents {
 
     public record Quit(ServerPlayer player) implements PlayerQuitEvent {
         public Quit {
+            Objects.requireNonNull(player, "player");
+        }
+    }
+
+    public record ProxyJoin(ProxyPlayer player) implements ProxyJoinEvent {
+        public ProxyJoin {
             Objects.requireNonNull(player, "player");
         }
     }

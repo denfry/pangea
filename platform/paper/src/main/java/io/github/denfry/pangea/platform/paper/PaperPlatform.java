@@ -1,5 +1,6 @@
 package io.github.denfry.pangea.platform.paper;
 
+import io.github.denfry.pangea.api.Environment;
 import io.github.denfry.pangea.api.PlatformInfo;
 import io.github.denfry.pangea.api.PluginLogger;
 import io.github.denfry.pangea.api.scheduler.Scheduler;
@@ -19,7 +20,7 @@ final class PaperPlatform implements Platform {
     PaperPlatform(JavaPlugin plugin) {
         this.plugin = plugin;
         boolean folia = isFolia();
-        this.info = new PlatformInfo(folia ? "folia" : "paper", plugin.getServer().getMinecraftVersion(), folia);
+        this.info = new PlatformInfo(folia ? "folia" : "paper", Environment.SERVER, plugin.getServer().getMinecraftVersion(), folia);
         this.scheduler = new PaperScheduler(plugin);
     }
 

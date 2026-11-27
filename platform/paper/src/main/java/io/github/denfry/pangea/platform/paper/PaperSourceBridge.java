@@ -2,7 +2,6 @@ package io.github.denfry.pangea.platform.paper;
 
 import io.github.denfry.pangea.api.command.CommandSource;
 import io.github.denfry.pangea.api.command.Permission;
-import io.github.denfry.pangea.api.world.ServerPlayer;
 import io.github.denfry.pangea.runtime.command.BrigadierCompiler;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.util.Optional;
@@ -22,7 +21,7 @@ final class PaperSourceBridge implements BrigadierCompiler.SourceBridge<CommandS
     @Override
     public CommandSource wrap(CommandSourceStack source) {
         CommandSender sender = source.getSender();
-        Optional<ServerPlayer> player = sender instanceof Player p ? Optional.of(players.get(p)) : Optional.empty();
+        Optional<io.github.denfry.pangea.api.Player> player = sender instanceof Player p ? Optional.of(players.get(p)) : Optional.empty();
         return new Source(sender, player);
     }
 
@@ -32,7 +31,7 @@ final class PaperSourceBridge implements BrigadierCompiler.SourceBridge<CommandS
         return source.getSender().hasPermission(permission.node());
     }
 
-    private record Source(CommandSender sender, Optional<ServerPlayer> player)
+    private record Source(CommandSender sender, Optional<io.github.denfry.pangea.api.Player> player)
             implements CommandSource, ForwardingAudience.Single {
 
         @Override

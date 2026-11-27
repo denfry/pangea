@@ -1,5 +1,6 @@
 package io.github.denfry.pangea.runtime;
 
+import io.github.denfry.pangea.api.Environment;
 import io.github.denfry.pangea.api.PangeaPlugin;
 import io.github.denfry.pangea.api.PluginLogger;
 import io.github.denfry.pangea.runtime.command.CommandRegistry;
@@ -13,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -102,7 +105,7 @@ public final class PangeaRuntime {
 
         for (Path jar : jars) {
             try {
-                plugins.add(load(jar));
+                load(jar).ifPresent(plugins::add);
             } catch (InvalidPluginException e) {
                 log.warn("Skipping " + jar.getFileName() + ": " + e.getMessage());
             }
@@ -137,7 +140,8 @@ public final class PangeaRuntime {
         }
     }
 
-    private LoadedPlugin load(Path jarPath) throws InvalidPluginException {
+    /** Empty when the plugin has no entrypoint for this platform's environment. */
+    private Optional<LoadedPlugin> load(Path jarPath) throws InvalidPluginException {
         PluginDescriptor descriptor;
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             JarEntry entry = jar.getJarEntry(PluginDescriptor.FILE_NAME);
@@ -163,6 +167,14 @@ public final class PangeaRuntime {
                 throw new InvalidPluginException("another jar already provides plugin id '" + id + "'");
             }
         }
+        Environment environment = platform.info().environment();
+        Optional<String> entrypoint = descriptor.entrypoint(environment);
+        if (entrypoint.isEmpty()) {
+            log.info(id + " " + descriptor.version() + " has no " + environment.name().toLowerCase(Locale.ROOT)
+                    + " entrypoint; not loaded here");
+            return Optional.empty();
+        }
+        String entrypointClass = entrypoint.get();
 
         PluginClassLoader loader;
         try {
@@ -171,26 +183,26 @@ public final class PangeaRuntime {
             throw new InvalidPluginException("cannot open the jar: " + e.getMessage(), e);
         }
         try {
-            Class<?> type = Class.forName(descriptor.serverEntrypoint(), true, loader);
+            Class<?> type = Class.forName(entrypointClass, true, loader);
             if (!PangeaPlugin.class.isAssignableFrom(type)) {
                 throw new InvalidPluginException(id + ": " + type.getName() + " does not implement PangeaPlugin");
             }
             PangeaPlugin instance = (PangeaPlugin) type.getDeclaredConstructor().newInstance();
             PluginScheduler scheduler = new PluginScheduler(platform.scheduler(), id, errors);
-            return new LoadedPlugin(descriptor, loader, instance, scheduler);
+            return Optional.of(new LoadedPlugin(descriptor, loader, instance, scheduler));
         } catch (InvalidPluginException e) {
             closeQuietly(loader);
             throw e;
         } catch (ClassNotFoundException e) {
             closeQuietly(loader);
-            throw new InvalidPluginException(id + ": entrypoint class not found: " + descriptor.serverEntrypoint(), e);
+            throw new InvalidPluginException(id + ": entrypoint class not found: " + entrypointClass, e);
         } catch (LinkageError e) {
             closeQuietly(loader);
             throw new InvalidPluginException(id + " uses a class outside the Pangea API (" + e.getMessage()
                     + "). Pangea plugins cannot reference platform classes.", e);
         } catch (ReflectiveOperationException | RuntimeException e) {
             closeQuietly(loader);
-            throw new InvalidPluginException(id + ": cannot construct " + descriptor.serverEntrypoint()
+            throw new InvalidPluginException(id + ": cannot construct " + entrypointClass
                     + " (needs a public no-argument constructor): " + e, e);
         }
     }

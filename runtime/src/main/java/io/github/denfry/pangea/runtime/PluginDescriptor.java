@@ -4,7 +4,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import io.github.denfry.pangea.api.Environment;
 import java.io.Reader;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -15,11 +20,24 @@ import java.util.regex.Pattern;
  *   "id": "homes",
  *   "version": "1.0.0",
  *   "api": "0.1",
- *   "entrypoints": { "server": "com.example.homes.Homes" }
+ *   "entrypoints": { "server": "com.example.homes.Homes", "proxy": "com.example.homes.HomesProxy" }
  * }
  * }</pre>
+ *
+ * At least one entrypoint is required; a plugin only loads in the environments it has one for.
+ *
+ * @param entrypoints entrypoint class names by environment
  */
-public record PluginDescriptor(String id, String version, ApiVersion api, String serverEntrypoint) {
+public record PluginDescriptor(String id, String version, ApiVersion api, Map<Environment, String> entrypoints) {
+
+    public PluginDescriptor {
+        entrypoints = Map.copyOf(entrypoints);
+    }
+
+    /** The entrypoint class for an environment, if the plugin runs there. */
+    public Optional<String> entrypoint(Environment environment) {
+        return Optional.ofNullable(entrypoints.get(environment));
+    }
 
     public static final String FILE_NAME = "pangea-plugin.json";
 
@@ -59,11 +77,27 @@ public record PluginDescriptor(String id, String version, ApiVersion api, String
         if (entrypoints == null || !entrypoints.isJsonObject()) {
             throw new InvalidPluginException(id + ": missing object 'entrypoints'");
         }
-        String server = requireString(entrypoints.getAsJsonObject(), "server");
-        if (!CLASS_NAME.matcher(server).matches()) {
-            throw new InvalidPluginException(id + ": entrypoint is not a class name: " + server);
+        JsonObject entrypointObject = entrypoints.getAsJsonObject();
+        Map<Environment, String> classes = new EnumMap<>(Environment.class);
+        for (Environment environment : Environment.values()) {
+            String key = environment.name().toLowerCase(Locale.ROOT);
+            if (entrypointObject.has(key)) {
+                String className = requireString(entrypointObject, key);
+                if (!CLASS_NAME.matcher(className).matches()) {
+                    throw new InvalidPluginException(id + ": " + key + " entrypoint is not a class name: " + className);
+                }
+                classes.put(environment, className);
+            }
         }
-        return new PluginDescriptor(id, version, api, server);
+        for (String key : entrypointObject.keySet()) {
+            if (!key.equals("server") && !key.equals("proxy")) {
+                throw new InvalidPluginException(id + ": unknown entrypoint '" + key + "' (expected server or proxy)");
+            }
+        }
+        if (classes.isEmpty()) {
+            throw new InvalidPluginException(id + ": 'entrypoints' needs a server or a proxy entrypoint");
+        }
+        return new PluginDescriptor(id, version, api, classes);
     }
 
     private static String requireString(JsonObject object, String field) throws InvalidPluginException {

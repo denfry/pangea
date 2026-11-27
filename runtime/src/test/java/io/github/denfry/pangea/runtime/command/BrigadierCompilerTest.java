@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.denfry.pangea.api.Player;
 import io.github.denfry.pangea.api.command.ArgumentType;
 import io.github.denfry.pangea.api.command.CommandException;
 import io.github.denfry.pangea.api.command.CommandNode;
 import io.github.denfry.pangea.api.command.CommandSource;
 import io.github.denfry.pangea.api.command.Permission;
-import io.github.denfry.pangea.api.world.ServerPlayer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +30,7 @@ class BrigadierCompilerTest {
         final List<String> messages = new ArrayList<>();
 
         @Override
-        public Optional<ServerPlayer> player() {
+        public Optional<Player> player() {
             return Optional.empty();
         }
 

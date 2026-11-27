@@ -1,8 +1,8 @@
 package io.github.denfry.pangea.platform.modded;
 
+import io.github.denfry.pangea.api.Player;
 import io.github.denfry.pangea.api.command.CommandSource;
 import io.github.denfry.pangea.api.command.Permission;
-import io.github.denfry.pangea.api.world.ServerPlayer;
 import io.github.denfry.pangea.runtime.command.BrigadierCompiler;
 import java.util.Optional;
 import net.kyori.adventure.audience.Audience;
@@ -22,7 +22,7 @@ final class ModdedSourceBridge implements BrigadierCompiler.SourceBridge<Command
     @Override
     public CommandSource wrap(CommandSourceStack source) {
         net.minecraft.server.level.ServerPlayer player = source.getPlayer();
-        Optional<ServerPlayer> wrapped = player == null ? Optional.empty() : Optional.of(players.get(player));
+        Optional<Player> wrapped = player == null ? Optional.empty() : Optional.of(players.get(player));
         return new Source(source, wrapped, permissions);
     }
 
@@ -35,7 +35,7 @@ final class ModdedSourceBridge implements BrigadierCompiler.SourceBridge<Command
      * adventure-platform-fabric and adventure-platform-neoforge make {@link CommandSourceStack} an
      * audience at runtime; this module compiles against plain vanilla classes, hence the cast.
      */
-    private record Source(CommandSourceStack stack, Optional<ServerPlayer> player, ModdedPermissions permissions)
+    private record Source(CommandSourceStack stack, Optional<Player> player, ModdedPermissions permissions)
             implements CommandSource, ForwardingAudience.Single {
 
         @Override

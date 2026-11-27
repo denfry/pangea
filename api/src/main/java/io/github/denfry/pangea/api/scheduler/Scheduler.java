@@ -16,6 +16,9 @@ import io.github.denfry.pangea.api.world.Location;
  * </ul>
  *
  * Tasks are cancelled automatically when the owning plugin is disabled.
+ *
+ * <p>On a proxy only {@link #async()} exists: there is no game world, so the other contexts throw
+ * {@link UnsupportedOperationException}.
  */
 public interface Scheduler {
 

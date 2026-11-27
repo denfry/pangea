@@ -1,5 +1,6 @@
 package io.github.denfry.pangea.platform.modded;
 
+import io.github.denfry.pangea.api.Environment;
 import io.github.denfry.pangea.api.PlatformInfo;
 import io.github.denfry.pangea.api.PluginLogger;
 import io.github.denfry.pangea.runtime.Platform;
@@ -19,7 +20,7 @@ final class ModdedPlatform implements Platform {
 
     ModdedPlatform(MinecraftServer server, LoaderHooks hooks) {
         this.server = server;
-        this.info = new PlatformInfo(hooks.platformName(), server.getServerVersion(), false);
+        this.info = new PlatformInfo(hooks.platformName(), Environment.SERVER, server.getServerVersion(), false);
         this.prefixLogLines = hooks.prefixLogLines();
         this.scheduler = new ModdedScheduler(server);
     }
