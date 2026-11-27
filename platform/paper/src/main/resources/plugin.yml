@@ -1,0 +1,7 @@
+name: Pangea
+version: '${version}'
+main: io.github.denfry.pangea.platform.paper.PangeaPaperPlugin
+api-version: '26.3'
+folia-supported: true
+description: Runs Pangea plugins (pangea/plugins) on Paper and Folia.
+website: https://github.com/denfry/pangea

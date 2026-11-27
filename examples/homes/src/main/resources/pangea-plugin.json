@@ -1,0 +1,8 @@
+{
+  "id": "homes",
+  "version": "${version}",
+  "api": "0.1",
+  "entrypoints": {
+    "server": "io.github.denfry.pangea.examples.homes.HomesPlugin"
+  }
+}
