@@ -22,22 +22,46 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
     private final String name;
     private final FabricPermissions permissions;
     private final PersistentData data;
+    /** The vanilla player object, or null once the player has left. */
+    private volatile ServerPlayer current;
 
-    FabricServerPlayer(MinecraftServer server, UUID uuid, String name, FabricPermissions permissions) {
+    FabricServerPlayer(MinecraftServer server, ServerPlayer player, FabricPermissions permissions) {
         this.server = server;
-        this.uuid = uuid;
-        this.name = name;
+        this.uuid = player.getUUID();
+        this.name = player.getGameProfile().name();
         this.permissions = permissions;
+        this.current = player;
         this.data = new EncodedPersistentData(new AttachmentStore());
     }
 
-    boolean isOnline() {
-        return server.getPlayerList().getPlayer(uuid) != null;
+    /** Called after the quit event: from then on the handle is offline. */
+    void retire() {
+        current = null;
     }
 
-    /** The current vanilla player object. */
+    boolean isOnline() {
+        return current() != null;
+    }
+
+    /**
+     * The current vanilla player object, or null when offline. The handle keeps the object it was
+     * created with, because Fabric's join event runs before the player is in the player list.
+     * Vanilla replaces the object on respawn; the replacement is found by UUID.
+     */
+    private ServerPlayer current() {
+        ServerPlayer player = current;
+        if (player != null && player.isRemoved()) {
+            ServerPlayer replacement = server.getPlayerList().getPlayer(uuid);
+            if (replacement != null && replacement != player) {
+                current = replacement;
+                return replacement;
+            }
+        }
+        return player;
+    }
+
     private ServerPlayer handle() {
-        ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+        ServerPlayer player = current();
         if (player == null) {
             throw new IllegalStateException(name + " is not online");
         }
@@ -46,7 +70,7 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     @Override
     public Audience audience() {
-        ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+        ServerPlayer player = current();
         // adventure-platform-fabric makes every ServerPlayer an Audience.
         return player == null ? Audience.empty() : player;
     }
@@ -68,7 +92,7 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
 
     @Override
     public boolean hasPermission(String node) {
-        ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+        ServerPlayer player = current();
         return player != null && permissions.check(player, node);
     }
 
@@ -86,7 +110,7 @@ final class FabricServerPlayer implements io.github.denfry.pangea.api.world.Serv
     }
 
     private boolean teleportNow(Location target) {
-        ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+        ServerPlayer player = current();
         ServerLevel level = server.getLevel(FabricWorlds.key(target.world()));
         if (player == null || level == null) {
             return false;

@@ -7,8 +7,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * One Pangea handle per online player. Handles look the vanilla player up by UUID on every call,
- * because vanilla replaces the {@link ServerPlayer} object on respawn.
+ * One Pangea handle per online player, from the join event until after the quit event. Handles
+ * follow the vanilla {@link ServerPlayer} object across respawns, which replace it.
  */
 final class FabricPlayers {
 
@@ -25,11 +25,13 @@ final class FabricPlayers {
     }
 
     FabricServerPlayer get(ServerPlayer player) {
-        return online.computeIfAbsent(player.getUUID(),
-                id -> new FabricServerPlayer(server, id, player.getGameProfile().name(), permissions));
+        return online.computeIfAbsent(player.getUUID(), id -> new FabricServerPlayer(server, player, permissions));
     }
 
     void remove(UUID id) {
-        online.remove(id);
+        FabricServerPlayer handle = online.remove(id);
+        if (handle != null) {
+            handle.retire();
+        }
     }
 }
