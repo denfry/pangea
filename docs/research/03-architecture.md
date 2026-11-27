@@ -63,9 +63,9 @@ runtime sits under *every* Pangea plugin, so it concentrates exactly that risk. 
 remove it: the adapters inside each shaded copy would lag in the same way, and we would add jar
 hell and duplicate mixins on top. So the runtime must meet these requirements:
 
-1. **Ship on Minecraft release day.** Adapters stay thin. CI runs the conformance suite against
-   pre-releases (26.4-pre-1 is out already), so a Minecraft release is a version bump, not a port.
-   Stage 4 budgets this.
+1. **Follow each platform within days, at its stability level**
+   ([ADR 0003](../adr/0003-release-policy.md)). Adapters stay thin, and CI runs the conformance
+   suite against pre-releases, so a Minecraft release is a version bump, not a port.
 2. **Runtime updates never break plugins silently.**
    - The API follows semver (section 13), and CI runs a binary-compatibility check (japicmp or
      similar) on every release.
